@@ -201,6 +201,19 @@ body{
 .simple-mode *{animation:none!important;transition:none!important}
 @media(min-width:1001px){.top-inner{padding:7px 16px}.container{padding:8px 16px;gap:7px}.work-body{padding:10px 14px}.choice{min-height:56px;padding:8px 11px}.prompt{font-size:18px;margin-bottom:8px}.buddy-card{padding:7px 10px;margin-top:8px}.buddy-face{width:34px;height:34px;font-size:20px}}
 @media(max-width:600px){.top-inner{gap:5px;flex-wrap:wrap}.top-aux{gap:5px}.topbtn.presentation{min-width:50px;font-size:11px;padding:6px}.identity{gap:5px}.identity h1{font-size:17px}.tagline{display:none}.choice-copy,.proof-copy{font-size:15px}.choice{min-height:52px}.math-run .katex{font-size:1.08em}}
+</style><style>
+.full-proof{margin:12px 0 8px;border:1px solid #dce5f2;border-radius:12px;padding:10px 12px;background:#fff}
+.full-proof h3{font-size:14px;margin:0 0 5px;color:#344b73}
+.full-proof-row{display:flex;align-items:baseline;gap:8px;padding:5px 0;border-top:1px solid #edf1f7;line-height:1.5}
+.full-proof-num{flex:0 0 20px;color:#657b99;font-size:12px;font-weight:800}
+.full-proof-row .proof-copy{font-size:clamp(13px,1.04vw,16px);min-width:0}
+.full-proof-row.current{background:#fff6da;border-radius:5px;padding:5px}
+.proof-placeholder{color:#75849a;font-size:12px}
+.blank-frame{border:1.5px solid #9aace4;border-radius:10px;background:#f1f4ff;padding:14px;line-height:1.8;font-size:clamp(16px,1.3vw,20px);font-weight:650;margin-bottom:10px}
+.blank-slot{display:inline-block;border:2px dashed #6980c6;border-radius:7px;padding:0 18px;margin:0 4px;background:white;color:#374f9e}
+.random-panel{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#edf3ff;border:1px solid #dce5f2;padding:12px 16px;border-radius:12px}.random-panel p{flex:1;min-width:160px;font-size:13px;margin:0}.random-panel strong{font-size:15px}
+@media(min-width:1001px){.full-proof{margin:8px 0;padding:7px 10px}.full-proof-row{padding:3px 0}.full-proof-row .proof-copy{line-height:1.45}.problem-card .guide{margin-top:4px}}
+@media(max-width:600px){.full-proof-row .proof-copy{font-size:14px}.blank-frame{font-size:16px}.random-panel p{flex-basis:100%}}
 </style></head><body><div id="app" class="home-mode">
 <header class="top"><div class="top-inner"><div class="identity"><img class="ml-brand-symbol" src="./assets/brand/v0.9/manaty-symbol.svg" width="36" height="23" alt="MANATY LAB" title="MANATY LAB" decoding="async"><div class="logo" aria-hidden="true">✦</div><div><h1>証明ビルダー <span class="mini-en">PROOF QUEST</span></h1><p class="tagline">ひらめきをつなげて、証明を完成させよう！</p></div></div><div class="top-aux"><span class="vtag">⌨ 数字キーで解答</span><button type="button" class="topbtn presentation" id="presentationBtn" aria-pressed="false">FUN</button><button class="topbtn" id="homeBtn">⌂ ホーム</button><button class="topbtn" id="recordBtn">🏅 学習記録</button></div></div></header>
 <section id="homeScreen" class="home-screen" aria-label="証明ビルダー ホーム画面"></section>
@@ -570,7 +583,9 @@ function makeMath(tag,cls,value){
 }
 function btn(txt,cls,fn){const b=make('button',cls,txt);b.type='button';b.addEventListener('click',fn);return b}
 const LEVELS=['basic','advanced'];
-const PHASES=[{label:'証明の各行を選ぶ',sub:'文字の設定 → 式の変形 → 根拠 → 結論'},{label:'証明の順序',sub:'指定された証明の手順に沿って並べる'}];
+const PHASES=[{label:'証明の各行を選ぶ',sub:'文字の設定 → 式の変形 → 根拠 → 結論'},{label:'証明の順序',sub:'指定された証明の手順に沿って並べる'},{label:'穴埋め式',sub:'数学用語・数式を補う'}];
+const phaseKey=p=>p===3?'blanks':p===2?'order':'guided';
+let randomProblem=null;
 const STORE='shoumei-builder-v4-buttons'; // 学習履歴を引き継ぐ
 function empty(){return{build:{basic:{},advanced:{}},find:{basic:{},advanced:{}}}}
 function load(){try{const p=JSON.parse(localStorage.getItem(STORE));if(p?.build?.basic&&p?.build?.advanced&&p?.find?.basic&&p?.find?.advanced)return p}catch(e){}return empty()}
@@ -585,7 +600,7 @@ const SESSION_STORE='shoumei-builder-v6-last-stage';
 let isPlaying=false;
 const stageChoice={mode:'build',level:'basic',phase:1};
 function saveSession(){
- if(!isPlaying)return;
+ if(!isPlaying||randomProblem)return;
  const {mode,level,phase,index,step,wrong,hints,errorStep,retry,practice}=state;
  try{localStorage.setItem(SESSION_STORE,JSON.stringify({mode,level,phase,index,step,wrong,hints,errorStep,retry,practice,date:Date.now()}))}catch(e){}
 }
@@ -595,7 +610,7 @@ function loadSession(){
   if(!d||!['build','find'].includes(d.mode)||!LEVELS.includes(d.level))return null;
   const items=d.mode==='build'?PROOFS[d.level]:ERRORS[d.level];
   if(!Number.isInteger(d.index)||d.index<0||d.index>=items.length)return null;
-  const phase=d.mode==='find'?1:d.phase===2?2:1;
+  const phase=d.mode==='find'?1:[1,2,3].includes(d.phase)?d.phase:1;
   const maxStep=d.mode==='build'?items[d.index].steps.length:0;
   const step=d.mode==='build'&&Number.isInteger(d.step)?Math.max(0,Math.min(maxStep,d.step)):0;
   return {mode:d.mode,level:d.level,phase,index:d.index,step,wrong:Number.isInteger(d.wrong)?Math.max(0,d.wrong):0,hints:Number.isInteger(d.hints)?Math.max(0,d.hints):0,errorStep:['point','reason','repair'].includes(d.errorStep)?d.errorStep:'point',retry:Number.isInteger(d.retry)?d.retry:0,practice:!!d.practice};
@@ -611,25 +626,27 @@ function resumeTarget(){
 }
 function enterGame(){isPlaying=true;$('app').classList.remove('home-mode');render();window.scrollTo(0,0)}
 function startAt(mode,level,index,phase=1){
+ randomProblem=null;
  const items=mode==='build'?PROOFS[level]:ERRORS[level];
  const item=items[index];if(!item)return;
- const alreadyDone=mode==='build'?!!progress.build[level][item.id]?.[phase===2?'order':'guided']:!!progress.find[level][item.id]?.date;
+ const alreadyDone=mode==='build'?!!progress.build[level][item.id]?.[phaseKey(phase)]:!!progress.find[level][item.id]?.date;
  Object.assign(state,{mode,level,index,phase:mode==='find'?1:phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,choiceSeed:newChoiceSeed(),practice:alreadyDone});
  $('modalRoot').replaceChildren();enterGame();
 }
 function continueGame(){
+ randomProblem=null;
  const d=resumeTarget();if(!d)return;
  Object.assign(state,{mode:d.mode,level:d.level,index:d.index,phase:d.phase,step:d.step,wrong:d.wrong,hints:d.hints,errorStep:d.errorStep,retry:d.retry,choiceSeed:newChoiceSeed(),practice:d.practice,feedback:'',tone:'',showList:false,showGuide:false,showHint:false});
  enterGame();
 }
 function showHome(){
  if(isPlaying)saveSession();
- isPlaying=false;$('app').classList.add('home-mode');
+ isPlaying=false;randomProblem=null;$('app').classList.add('home-mode');
  $('modalRoot').replaceChildren();
  renderHome();window.scrollTo(0,0);
 }
 function progressFor(mode,level,item,phase){
- return mode==='find'?!!progress.find[level][item.id]?.date:!!progress.build[level][item.id]?.[phase===2?'order':'guided'];
+ return mode==='find'?!!progress.find[level][item.id]?.date:!!progress.build[level][item.id]?.[phaseKey(phase)];
 }
 function stageSelection(host,refresh){
  const filter=make('div','home-filters');
@@ -642,7 +659,7 @@ function stageSelection(host,refresh){
  }
  addFilter('練習モード','mode',[['build','🧩 証明をつくる'],['find','🔍 間違いを見抜く']]);
  addFilter('レベル','level',[['basic','🌱 基礎'],['advanced','🚀 発展']]);
- if(stageChoice.mode==='build')addFilter('解答形式','phase',[[1,'各行を選ぶ'],[2,'証明の順序']]);
+ if(stageChoice.mode==='build')addFilter('解答形式','phase',[[1,'選択式'],[2,'証明の順序'],[3,'穴埋め式']]);
  host.append(filter);
  const items=stageChoice.mode==='build'?PROOFS[stageChoice.level]:ERRORS[stageChoice.level];
  const completedCount=items.filter(d=>progressFor(stageChoice.mode,stageChoice.level,d,stageChoice.phase)).length;
@@ -667,7 +684,7 @@ function renderHome(){
  const heroText=make('div','home-hero-copy');
  heroText.append(make('span','home-eyebrow','PROOF QUEST  ·  数学の証明を攻略'));
  heroText.append(make('h2','',copy('文字式を用いた証明','ひらめきを、証明に変えよう。')));
- heroText.append(make('p','','文字の置き方・式の変形・根拠・結論を、選択式で練習できます。'));
+ heroText.append(make('p','','文字の置き方・式の変形・根拠・結論を、選択式・穴埋め式で練習できます。'));
  hero.append(heroText,make('div','home-hero-symbol','∴'));
  shell.append(hero);
  const resume=resumeTarget();
@@ -678,10 +695,11 @@ function renderHome(){
  const continued=btn('','home-action continue',continueGame);
  continued.disabled=!resume;
  continued.append(make('span','home-action-icon','↪'),make('span','home-action-text'));
- continued.querySelector('.home-action-text').append(make('strong','','つづきから'),make('small','',resume?`${resume.level==='basic'?'基礎':'発展'}・${resume.mode==='build'?'証明をつくる':'間違いを見抜く'}・第${resume.index+1}問${resume.mode==='build'&&resume.phase===2?'（ならべかえ）':''}`:'まだ続きの記録はありません'));
+ continued.querySelector('.home-action-text').append(make('strong','','つづきから'),make('small','',resume?`${resume.level==='basic'?'基礎':'発展'}・${resume.mode==='build'?'証明をつくる':'間違いを見抜く'}・第${resume.index+1}問${resume.mode==='build'&&resume.phase===2?'（証明の順序）':resume.phase===3?'（穴埋め式）':''}`:'まだ続きの記録はありません'));
  actions.append(restart,continued);shell.append(actions);
  const progressSummary=make('p','home-save-note','🏅 クリア記録は保存されます。「はじめから」を選んでも消えません。');
  shell.append(progressSummary);
+ const randomPanel=make('div','random-panel');randomPanel.append(make('strong','','ランダム演習'),make('p','','倍数・余り・連続する奇数の証明を、数値を変えて練習します。'),btn('基礎','subbtn',()=>startRandom('basic')),btn('発展','subbtn',()=>startRandom('advanced')));shell.append(randomPanel);
  const chooser=make('div','home-stage-panel');
  stageSelection(chooser,renderHome);
  shell.append(chooser);home.append(shell);
@@ -700,16 +718,16 @@ function renderStageDialog(){
 function openStages(){stageChoice.mode=state.mode;stageChoice.level=state.level;stageChoice.phase=state.phase;renderStageDialog()}
 
 const dataset=()=>state.mode==='build'?PROOFS[state.level]:ERRORS[state.level];
-const cur=()=>dataset()[state.index];
+const cur=()=>randomProblem||dataset()[state.index];
 const bk=(id=cur().id,lvl=state.level)=>progress.build[lvl][id]||{};
 const fk=(id=cur().id,lvl=state.level)=>progress.find[lvl][id]||{};
-function completed(){return state.mode==='build'?!!bk()[state.phase===1?'guided':'order']&&!state.practice:!!fk().date&&!state.practice}
-function markBuild(){const d=cur(),record=progress.build[state.level][d.id]||{};record[state.phase===1?'guided':'order']={date:new Date().toISOString(),misses:state.wrong,hints:state.hints};progress.build[state.level][d.id]=record;state.practice=false;save();render()}
+function completed(){if(randomProblem)return state.step>=randomProblem.steps.length;return state.mode==='build'?!!bk()[phaseKey(state.phase)]&&!state.practice:!!fk().date&&!state.practice}
+function markBuild(){if(randomProblem)return;const d=cur(),record=progress.build[state.level][d.id]||{};record[phaseKey(state.phase)]={date:new Date().toISOString(),misses:state.wrong,hints:state.hints};progress.build[state.level][d.id]=record;state.practice=false;save();render()}
 function markFind(){const d=cur();progress.find[state.level][d.id]={date:new Date().toISOString(),misses:state.wrong};state.practice=false;save();render()}
-function advance(mode=state.mode,level=state.level,index=state.index,phase=state.phase){Object.assign(state,{mode,level,index,phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,choiceSeed:newChoiceSeed(),practice:false});render()}
-function redo(){advance();state.practice=true;render()}
+function advance(mode=state.mode,level=state.level,index=state.index,phase=state.phase){randomProblem=null;Object.assign(state,{mode,level,index,phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,choiceSeed:newChoiceSeed(),practice:false});render()}
+function redo(){if(randomProblem){beginRandom(randomProblem);return}startAt(state.mode,state.level,state.index,state.phase)}
 function gotoQ(i){const list=dataset();advance(state.mode,state.level,(i+list.length)%list.length,1)}
-function nextQ(){gotoQ(state.index+1)}
+function nextQ(){if(randomProblem){startRandom(state.level);return}gotoQ(state.index+1)}
 function shuffleWithSeed(arr,seed){
  const out=[...arr];let x=seed>>>0;
  for(let i=out.length-1;i>0;i--){
@@ -736,25 +754,100 @@ function balancedChoices(arr,step,salt=0){
 function setFeedback(msg,tone=''){state.feedback=msg;state.tone=tone;render()}
 function feedback(fallback){const e=makeMath('div','feedback'+(state.tone?' '+state.tone:''),state.feedback||fallback);e.setAttribute('role','status');e.setAttribute('aria-live','polite');return e}
 function choiceButton(label,i,fn){const b=btn('','choice',fn);b.append(make('span','letter',String.fromCharCode(65+i)),makeMath('span','choice-copy',label));return b}
-function completeRate(level){return {build:PROOFS[level].filter(x=>progress.build[level][x.id]?.guided).length,order:PROOFS[level].filter(x=>progress.build[level][x.id]?.order).length,find:ERRORS[level].filter(x=>progress.find[level][x.id]?.date).length,buildTotal:PROOFS[level].length,findTotal:ERRORS[level].length}}
-function renderHeader(){for(const [id,on] of [['buildTab',state.mode==='build'],['findTab',state.mode==='find'],['basicTab',state.level==='basic'],['advancedTab',state.level==='advanced']]){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',String(on))}const s=completeRate(state.level);$('stats').textContent=`証明 ${s.build}/${s.buildTotal} ｜ 順番チャレンジ ${s.order}/${s.buildTotal} ｜ 誤り探し ${s.find}/${s.findTotal}`}
-function stagebar(){const h=$('stagebar');h.replaceChildren();if(state.mode==='find'){['誤りの行を発見','理由を選ぶ','正しく直す'].forEach((label,i)=>{const index=['point','reason','repair','done'].indexOf(state.errorStep);const x=make('div','stage'+(index===i?' active':'')+(index>i?' done':''));x.append(make('span','stage-n',index>i?'✓':String(i+1)),make('div','',label));h.append(x)});return}PHASES.forEach((p,i)=>{const j=i+1,done=!!bk()[j===1?'guided':'order'];const b=btn('','stage'+(j===state.phase?' active':'')+(done?' done':''),()=>advance(state.mode,state.level,state.index,j));b.append(make('span','stage-n',done?'✓':String(j)));const label=make('div');label.append(make('strong','',p.label),make('small','',p.sub));b.append(label);h.append(b)})}
-function renderProblem(){const d=cur(),host=$('problem');host.replaceChildren();host.append(make('p','sectiontitle',`${state.mode==='build'?'証明をつくる':'間違いを見抜く'} / ${state.level==='basic'?'🌱 基礎':'🚀 発展'} / ${state.index+1}問目`));host.append(makeMath('h2','title',d.title));host.append(makeMath('div','statement',d.statement));const diagram=diagramFor(d.id,false);if(diagram)host.append(diagram);
-const nav=make('div','nav'),group=make('div','nav-group');group.append(btn('← 前の問題','subbtn',()=>gotoQ(state.index-1)),btn('次の問題 →','subbtn',nextQ));nav.append(group,btn('🗂 ステージ選択','subbtn',openStages));host.append(nav);
+function completeRate(level){return {build:PROOFS[level].filter(x=>progress.build[level][x.id]?.guided).length,order:PROOFS[level].filter(x=>progress.build[level][x.id]?.order).length,blanks:PROOFS[level].filter(x=>progress.build[level][x.id]?.blanks).length,find:ERRORS[level].filter(x=>progress.find[level][x.id]?.date).length,buildTotal:PROOFS[level].length,findTotal:ERRORS[level].length}}
+function renderHeader(){for(const [id,on] of [['buildTab',state.mode==='build'],['findTab',state.mode==='find'],['basicTab',state.level==='basic'],['advancedTab',state.level==='advanced']]){$(id).classList.toggle('active',on);$(id).setAttribute('aria-pressed',String(on))}const s=completeRate(state.level);$('stats').textContent=`証明 ${s.build}/${s.buildTotal} ｜ 穴埋め ${s.blanks}/${s.buildTotal} ｜ 順序 ${s.order}/${s.buildTotal} ｜ 誤り探し ${s.find}/${s.findTotal}`}
+function stagebar(){const h=$('stagebar');h.replaceChildren();if(randomProblem){h.append(make('div','stage active','ランダム演習・穴埋め式'));return}if(state.mode==='find'){['誤りの行を発見','理由を選ぶ','正しく直す'].forEach((label,i)=>{const index=['point','reason','repair','done'].indexOf(state.errorStep);const x=make('div','stage'+(index===i?' active':'')+(index>i?' done':''));x.append(make('span','stage-n',index>i?'✓':String(i+1)),make('div','',label));h.append(x)});return}PHASES.forEach((p,i)=>{const j=i+1,done=!!bk()[phaseKey(j)];const b=btn('','stage'+(j===state.phase?' active':'')+(done?' done':''),()=>advance(state.mode,state.level,state.index,j));b.append(make('span','stage-n',done?'✓':String(j)));const label=make('div');label.append(make('strong','',p.label),make('small','',p.sub));b.append(label);h.append(b)})}
+function renderProblem(){const d=cur(),host=$('problem');host.replaceChildren();host.append(make('p','sectiontitle',randomProblem?`ランダム演習 / ${state.level==='basic'?'基礎':'発展'}`:`${state.mode==='build'?'証明をつくる':'間違いを見抜く'} / ${state.level==='basic'?'🌱 基礎':'🚀 発展'} / ${state.index+1}問目`));host.append(makeMath('h2','title',d.title));host.append(makeMath('div','statement',d.statement));const diagram=diagramFor(d.id,false);if(diagram)host.append(diagram);
+const nav=make('div','nav'),group=make('div','nav-group');if(randomProblem)group.append(btn('別の問題 →','subbtn',nextQ));else group.append(btn('← 前の問題','subbtn',()=>gotoQ(state.index-1)),btn('次の問題 →','subbtn',nextQ));nav.append(group,btn('🗂 ステージ選択','subbtn',openStages));host.append(nav);
 if(state.showList){const list=make('div','problem-list');dataset().forEach((x,i)=>{const done=state.mode==='build'?!!progress.build[state.level][x.id]?.guided:!!progress.find[state.level][x.id]?.date;const b=btn((done?'✓ ':'')+String(i+1).padStart(2,'0'),'qnum'+(i===state.index?' active':'')+(done?' complete':''),()=>gotoQ(i));b.title=x.title;list.append(b)});host.append(list)}
 if(state.mode==='build'){const guide=make('div','guide'),details=make('details');details.open=state.showGuide;details.addEventListener('toggle',()=>state.showGuide=details.open);details.append(make('summary','','文字を用いた数の表し方'));details.append(make('p','','偶数：2n、奇数：2n＋1（n は整数）。正の奇数：2n－1（n は正の整数）。2けた：10a＋b（a は1～9、b は0～9の整数）。3けた：100a＋10b＋c（a は1～9、b・c は0～9の整数）。数字の入れ替え後に先頭が0になる場合も、数として扱います。'));guide.append(details);host.append(guide)}else host.append(make('div','hint','計算ミスだけでなく、文字の条件や「なぜ整数と言えるか」に着目しよう。最後の修正もボタンで選べます。'));
-if(!diagram){const info=make('div','buddy-card');info.append(make('span','buddy-face',state.mode==='build'?'🤖':'🕵️'));const note=make('div','buddy-text');note.append(make('b','','着目する点'));let msg='';if(state.mode==='build'){msg=state.step===0?'文字が表す数と、その範囲を確認しましょう。':state.step<3?'前の行から正しく式を変形しているか確認しましょう。':'くくった後の式が整数である根拠を確認しましょう。'}else{msg=state.errorStep==='point'?'各行の文字の条件・式の変形・根拠を確認しましょう。':state.errorStep==='reason'?'誤っている箇所の数学的な理由を確認しましょう。':'誤りを修正した正しい一文を選びましょう。'}note.append(make('p','',msg));info.append(note);host.insertBefore(info,nav)}}
+if(state.mode==='build'){renderFullProof(host,d,completed()?d.steps.length:state.step,nav)}
+if(!diagram&&state.mode!=='build'){const info=make('div','buddy-card');info.append(make('span','buddy-face',state.mode==='build'?'🤖':'🕵️'));const note=make('div','buddy-text');note.append(make('b','','着目する点'));let msg='';if(state.mode==='build'){msg=state.step===0?'文字が表す数と、その範囲を確認しましょう。':state.step<3?'前の行から正しく式を変形しているか確認しましょう。':'くくった後の式が整数である根拠を確認しましょう。'}else{msg=state.errorStep==='point'?'各行の文字の条件・式の変形・根拠を確認しましょう。':state.errorStep==='reason'?'誤っている箇所の数学的な理由を確認しましょう。':'誤りを修正した正しい一文を選びましょう。'}note.append(make('p','',msg));info.append(note);host.insertBefore(info,nav)}}
 function openNotebook(d,count){const host=$('modalRoot');host.replaceChildren();const cover=make('div','overlay'),dlg=make('div','dialog');dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','証明ノート');dlg.append(make('h2','','📒 証明ノート'));dlg.append(make('p','','選んで完成させた文を、上から順番に確認しよう。'));const list=make('div','notebook');d.steps.forEach((s,i)=>{const box=make('div','proof-line '+(i<count?'done':'gray'));box.append(make('span','num',i<count?'✓':String(i+1)),makeMath('span','proof-copy',i<count?s.correct:'まだ完成していません'));list.append(box)});dlg.append(list);const row=make('div','dialog-controls');row.append(btn('閉じる','primary',()=>host.replaceChildren()));dlg.append(row);cover.append(dlg);cover.addEventListener('click',e=>{if(e.target===cover)host.replaceChildren()});host.append(cover)}
+function renderFullProof(host,d,count,before){const panel=make('section','full-proof');panel.append(make('h3','','証明'));d.steps.forEach((s,i)=>{const row=make('div','full-proof-row'+(i<count?' solved':i===count?' current':''));row.append(make('span','full-proof-num',String(i+1)),i<count?makeMath('span','proof-copy',s.correct):make('span','proof-placeholder',i===count?s.label+' …':'――'));panel.append(row)});host.insertBefore(panel,before)}
 function renderProofLines(host,d,count){const wrap=make('div','proof-note');const head=make('div','note-head');head.append(make('span','note-title','📒 いまの証明ノート'),btn('全体を見る ›','notebook-open',()=>openNotebook(d,count)));wrap.append(head);const dots=make('div','proof-dots');d.steps.forEach((s,i)=>dots.append(make('span','proof-dot '+(i<count?'finished':i===count?'current':''),i<count?'✓':String(i+1))));wrap.append(dots);wrap.append(makeMath('div','latest-proof'+(count?'':' placeholder'),count?'✓ '+d.steps[count-1].correct:'正しい文を選ぶと、ここに証明が追加されます。'));host.append(wrap)}
 function doneView(host,isBuild){const d=cur(),x=make('div','success');x.append(make('div','star','🌟'),make('h3','',isBuild?copy('証明完成','MISSION CLEAR!'):copy('修正完了','修復ミッション成功！')),make('p','',isBuild?'文字の表し方、式の変形、整数である理由、結論を順に確認しました。':'誤りの場所・理由・修正方法まで正しく選べました。'));host.append(x);
-const row=make('div','actionrow');row.append(btn('もう一度挑戦','subbtn',redo));if(isBuild&&state.phase===1)row.append(btn('順番チャレンジへ →','primary good',()=>advance(state.mode,state.level,state.index,2)));else row.append(btn('次の問題へ →','primary good',nextQ));host.append(row);if(isBuild&&state.phase===1)host.append(make('p','emptyhint','順番チャレンジは任意です。ここで次の問題に進んでもOK。'));}
+const row=make('div','actionrow');row.append(btn('もう一度挑戦','subbtn',redo));if(randomProblem)row.append(btn('別のランダム問題へ →','primary good',nextQ));else if(isBuild&&state.phase===1)row.append(btn('穴埋め式へ →','primary good',()=>advance(state.mode,state.level,state.index,3)),btn('次の問題へ →','subbtn',nextQ));else row.append(btn('次の問題へ →','primary good',nextQ));host.append(row);if(randomProblem)host.append(make('p','emptyhint','ランダム演習は通常問題のクリア記録とは別の練習です。'));}
 function renderWork(){const host=$('work');host.replaceChildren();if(state.mode==='find')return renderFind(host);const d=cur();$('workTitle').textContent=PHASES[state.phase-1].label;$('workDesc').textContent=PHASES[state.phase-1].sub;$('workCount').textContent=`${state.step}/${d.steps.length}行`;
 if(completed())return doneView(host,true);
 if(state.step>=d.steps.length){markBuild();return}
-if(state.phase===1)renderGuided(host,d);else renderOrder(host,d)}
+if(state.phase===1)renderGuided(host,d);else if(state.phase===3)renderBlank(host,d);else renderOrder(host,d)}
 function renderGuided(host,d){const s=d.steps[state.step];const meta=make('div','step-meta');meta.append(make('span','step-label',`STEP ${state.step+1} / ${d.steps.length}`),make('span','small muted',`ミス ${state.wrong}回`));host.append(meta);host.append(make('h3','prompt',s.label.replace(/。$/,'')+'：正しい文を選びなさい。'));
-const list=make('div','choices');balancedChoices([{txt:s.correct,correct:true},...s.wrong.map(txt=>({txt,correct:false}))],state.step,state.step*9).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;setFeedback(state.wrong%3===2?'ヒント：'+s.why:'もう一度。文字の範囲、式の計算、主張との対応を見直そう。','bad')}}))});host.append(list);host.append(feedback('正しい文章を選ぶと、証明ノートに追加されます。'));renderProofLines(host,d,state.step)}
-function renderOrder(host,d){host.append(make('h3','prompt','次の手順：'+d.steps[state.step].label));host.append(make('p','small muted','この手順に当てはまる一文を選びなさい。'));const remaining=d.steps.map((s,i)=>({txt:s.correct,idx:i})).filter(x=>x.idx>=state.step);const list=make('div','choices');ordered(remaining,state.step*31+4).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.idx===state.step){state.feedback=`正解！ ${d.steps[state.step].why}`;state.tone='good';state.step++;render()}else{state.wrong++;setFeedback(state.wrong%3===2?`ヒント：次は「${d.steps[state.step].label}」の内容です。`:'指定された手順に当てはまる文を選び直しましょう。','bad')}}))});host.append(list);host.append(feedback('証明の流れを考えて、次の一文を選んでください。'));renderProofLines(host,d,state.step)}
+const list=make('div','choices');balancedChoices([{txt:s.correct,correct:true},...s.wrong.map(txt=>({txt,correct:false}))],state.step,state.step*9).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;setFeedback(state.wrong%3===2?'ヒント：'+s.why:'もう一度。文字の範囲、式の計算、主張との対応を見直そう。','bad')}}))});host.append(list);host.append(feedback('正しい文章を選ぶと、証明ノートに追加されます。'))}
+
+function blankSpec(s){
+ const original=[s.correct,...s.wrong];
+ if(s.blank)return s.blank;
+ let prefix=0,suffix=0;
+ const shortest=Math.min(...original.map(x=>x.length));
+ while(prefix<shortest&&original.every(x=>x[prefix]===original[0][prefix]))prefix++;
+ while(suffix<shortest-prefix&&original.every(x=>x[x.length-1-suffix]===original[0][original[0].length-1-suffix]))suffix++;
+ // Do not split a mathematical token or a Japanese word in half.
+ const boundary=/[\s、。：＝=（）、]/;
+ while(prefix>0&&!boundary.test(original[0][prefix-1]))prefix--;
+ while(suffix>0&&!boundary.test(original[0][original[0].length-suffix])&&!boundary.test(original[0][original[0].length-suffix-1]||''))suffix--;
+ const pre=original[0].slice(0,prefix),post=suffix?original[0].slice(-suffix):'';
+ const options=original.map(x=>x.slice(prefix,suffix?x.length-suffix:x.length));
+ if((!pre.trim()&&!post.replace(/[。 、]/g,''))||options.some(x=>!x.trim())||new Set(options).size!==4)return null;
+ return {pre,post,options};
+}
+function renderBlank(host,d){
+ const s=d.steps[state.step],q=blankSpec(s);
+ if(!q)return renderGuided(host,d);
+ const meta=make('div','step-meta');meta.append(make('span','step-label','STEP '+(state.step+1)+' / '+d.steps.length),make('span','small muted','誤答 '+state.wrong+'回'));host.append(meta);
+ host.append(make('h3','prompt',s.label+'：空欄を補いなさい。'));
+ const frame=make('div','blank-frame');frame.append(makeMath('span','',q.pre),make('span','blank-slot','？'),makeMath('span','',q.post));host.append(frame);
+ const list=make('div','choices blank-choices');
+ balancedChoices(q.options.map((txt,i)=>({txt,correct:i===0})),state.step,state.step*9).forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render()}else{state.wrong++;setFeedback('もう一度確認しましょう。'+s.why,'bad')}})));
+ host.append(list,feedback('空欄に当てはまる数学用語・式を選びましょう。'));
+}
+function generateRandomProof(level,kind,k,r){
+ const f=(label,pre,answer,post,wrong,why)=>({...S(label,pre+answer+post,wrong.map(w=>pre+w+post),why),blank:{pre,post,options:[answer,...wrong]}});
+ if(level==='advanced'){
+  const c=k-2; // odd k, sum of k consecutive odd integers = k(2n+k-2)
+  const terms=Array.from({length:k},(_,i)=>i===0?'2n－1':'2n＋'+(2*i-1));
+  const coefficient=2*k,constant=k*c,expanded=coefficient+'n＋'+constant;
+  return P('random','連続する'+k+'つの奇数','連続する'+k+'つの奇数の和は'+k+'の倍数であることを証明しなさい。',[
+   f('文字の条件','n を','整数','とする。',['正の整数','負の整数','偶数'],'すべての奇数を扱うには n を整数とする。'),
+   f('連続する奇数を表す','連続する奇数は ',terms.join('、'),' と表せる。',[terms.map((x,i)=>'2n＋'+2*i).join('、'),terms.map((x,i)=>i===0?'n':'n＋'+i).join('、'),terms.map(()=>terms[0]).join('、')],'奇数は2ずつ増えます。'),
+   f('和を整理する','その和は ',expanded,'。',[coefficient+'n＋'+(constant+2),k+'n＋'+constant,coefficient+'n－'+constant],'同類項と定数項をまとめます。'),
+   f('倍数の形にする',expanded+'＝',k+'(2n＋'+c+')','。',[k+'(2n＋'+(c+1)+')',k+'(n＋'+c+')',k+'(2n－'+c+')'],'展開して元の式に戻るか確かめます。'),
+   f('結論を述べる','2n＋'+c+' は整数だから、和は ',k+'の倍数','である。',[coefficient+'の倍数',(k+1)+'の倍数',(k+2)+'の倍数'],'整数の積であることが倍数の根拠です。')
+  ],'連続する奇数');
+ }
+ if(kind===0){
+  return P('random',k+'の倍数の差',k+'の倍数どうしの差は'+k+'の倍数であることを証明しなさい。',[
+   f('文字の条件','m、n を','整数','とする。',['正の整数','負の整数','偶数'],'すべての倍数を表すので整数を用います。'),
+   f('2つの倍数を表す','2つの'+k+'の倍数は ',k+'m、'+k+'n',' と表せる。',[k+'m＋1、'+k+'n＋1',k+'m、'+k+'m', 'm＋'+k+'、n＋'+k],'任意の2数を独立した文字で表します。'),
+   f('差を計算する','その差は ',k+'m－'+k+'n','。',[k+'m＋'+k+'n',k+'mn',k+'m－n'],'差なので引き算です。'),
+   f('倍数の形にする',k+'m－'+k+'n＝',k+'(m－n)','。',[k+'(m＋n)',k+'(m－n＋1)',k+'(m－'+k+'n)'],'共通因数'+k+'でくくります。'),
+   f('根拠と結論','m－n は整数だから、差は ',k+'の倍数','である。',[(k+1)+'の倍数',(k+2)+'の倍数',(2*k)+'の倍数'],'整数の差は整数です。')
+  ],'倍数の差');
+ }
+ const t=k-r;
+ return P('random',k+'で割った余り',k+'で割ると余りが'+r+'になる整数と、余りが'+t+'になる整数の和は'+k+'の倍数であることを証明しなさい。',[
+  f('文字の条件','m、n を','整数','とする。',['正の整数','負の整数','偶数'],'すべての整数を扱うには整数とします。'),
+  f('余りを表す','2つの整数は ',k+'m＋'+r+'、'+k+'n＋'+t,' と表せる。',[k+'m、'+k+'n',k+'m＋'+r+'、'+k+'n＋'+(t+1),k+'m＋'+(r+1)+'、'+k+'n＋'+t],'余りの条件を式に表します。'),
+  f('和を計算する','その和は ',k+'m＋'+k+'n＋'+k,'。',[k+'m＋'+k+'n＋'+(k-1),k+'m＋'+k+'n＋'+(k+1),k+'mn＋'+k],'余りの和は'+k+'です。'),
+  f('倍数の形にする',k+'m＋'+k+'n＋'+k+'＝',k+'(m＋n＋1)','。',[k+'(m＋n)',k+'(m＋n＋2)',k+'(mn＋1)'],'共通因数'+k+'でくくります。'),
+  f('根拠と結論','m＋n＋1 は整数だから、和は ',k+'の倍数','である。',[(k+1)+'の倍数',(k+2)+'の倍数',(2*k)+'の倍数'],'整数の和は整数です。')
+ ],'余りの和');
+}
+function beginRandom(d){
+ randomProblem=d;Object.assign(state,{mode:'build',phase:3,index:0,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,choiceSeed:newChoiceSeed(),practice:true});
+ $('modalRoot').replaceChildren();enterGame();
+}
+function startRandom(level){
+ const previous=randomProblem?.statement;let d;
+ for(let i=0;i<40;i++){
+  const k=level==='advanced'?[3,5,7][Math.floor(Math.random()*3)]:3+Math.floor(Math.random()*10);
+  d=generateRandomProof(level,Math.floor(Math.random()*2),k,1+Math.floor(Math.random()*(k-1)));
+  if(d.statement!==previous)break;
+ }
+ state.level=level;beginRandom(d);
+}
+
+function renderOrder(host,d){host.append(make('h3','prompt','次の手順：'+d.steps[state.step].label));host.append(make('p','small muted','この手順に当てはまる一文を選びなさい。'));const remaining=d.steps.map((s,i)=>({txt:s.correct,idx:i})).filter(x=>x.idx>=state.step);const list=make('div','choices');ordered(remaining,state.step*31+4).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.idx===state.step){state.feedback=`正解！ ${d.steps[state.step].why}`;state.tone='good';state.step++;render()}else{state.wrong++;setFeedback(state.wrong%3===2?`ヒント：次は「${d.steps[state.step].label}」の内容です。`:'指定された手順に当てはまる文を選び直しましょう。','bad')}}))});host.append(list);host.append(feedback('証明の流れを考えて、次の一文を選んでください。'))}
 const REASON_DISTRACTORS={
   "e01": [
     "2m＋1は偶数を表すから。",
@@ -885,7 +978,7 @@ function diagramFor(id,isTransfer){if(!id.startsWith('a')||Number(id.slice(1))<9
 
 function renderMeter(){const d=cur();const total=state.mode==='build'?d.steps.length:3;const done=completed()?total:state.mode==='build'?state.step:['point','reason','repair','done'].indexOf(state.errorStep);$('questMeterBar').style.width=(100*Math.min(1,Math.max(0,done)/total))+'%'}
 function render(){if(!isPlaying)return;renderHeader();stagebar();renderProblem();renderWork();renderMeter();saveSession()}
-function openRecords(){const host=$('modalRoot');host.replaceChildren();const cover=make('div','overlay'),dlg=make('div','dialog');dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','学習記録');dlg.append(make('h2','','証明ビルダー 学習記録'));dlg.append(make('p','','選択式の学習記録です。「白紙から証明を書けること」の合格判定ではありません。'));LEVELS.forEach(lvl=>{const s=completeRate(lvl);dlg.append(make('h3','',lvl==='basic'?'🌱 基礎':'🚀 発展'));const grid=make('div','kpi-grid');for(const [title,count,total] of [['証明をつくる',s.build,s.buildTotal],['順番チャレンジ',s.order,s.buildTotal],['間違いを修復',s.find,s.findTotal]]){const k=make('div','kpi');k.append(make('b','',`${count}/${total}`),make('span','',title));const line=make('div','progressline'),bar=make('span');bar.style.width=(100*count/total)+'%';line.append(bar);k.append(line);grid.append(k)}dlg.append(grid);if(s.build===s.buildTotal&&s.find===s.findTotal){dlg.append(make('p','hint','このレベルの基本の証明づくりと誤り修復を全問クリア！ 慣れてきたら、順番チャレンジにも挑戦してみよう。'))}});
+function openRecords(){const host=$('modalRoot');host.replaceChildren();const cover=make('div','overlay'),dlg=make('div','dialog');dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','学習記録');dlg.append(make('h2','','証明ビルダー 学習記録'));dlg.append(make('p','','通常問題の学習記録です。「白紙から証明を書けること」の合格判定ではありません。'));LEVELS.forEach(lvl=>{const s=completeRate(lvl);dlg.append(make('h3','',lvl==='basic'?'🌱 基礎':'🚀 発展'));const grid=make('div','kpi-grid');for(const [title,count,total] of [['証明をつくる',s.build,s.buildTotal],['証明の順序',s.order,s.buildTotal],['穴埋め式',s.blanks,s.buildTotal],['間違いを修復',s.find,s.findTotal]]){const k=make('div','kpi');k.append(make('b','',`${count}/${total}`),make('span','',title));const line=make('div','progressline'),bar=make('span');bar.style.width=(100*count/total)+'%';line.append(bar);k.append(line);grid.append(k)}dlg.append(grid);if(s.build===s.buildTotal&&s.find===s.findTotal){dlg.append(make('p','hint','このレベルの基本の証明づくりと誤り修復を全問クリア！ 慣れてきたら、順番チャレンジにも挑戦してみよう。'))}});
 const actions=make('div','actionrow');actions.append(btn('学習記録を削除','subbtn',()=>{if(!confirm('この端末の学習記録と途中の進行を削除しますか？'))return;try{localStorage.removeItem(STORE);localStorage.removeItem(SESSION_STORE)}catch(e){alert('学習記録を削除できませんでした。');return}progress=empty();isPlaying=false;host.replaceChildren();showHome();}),btn('閉じる','primary',()=>host.replaceChildren()));dlg.append(actions);cover.append(dlg);cover.addEventListener('click',e=>{if(e.target===cover)host.replaceChildren()});host.append(cover)}
 function validate(){for(const lvl of LEVELS){for(const d of PROOFS[lvl]){if(!d.steps?.length)throw Error('No proof: '+d.id);for(const s of d.steps){const arr=[s.correct,...s.wrong];if(arr.length!==4||new Set(arr).size!==4)throw Error('Invalid choices: '+d.id)}}for(const d of ERRORS[lvl]){if(d.wrong<0||d.wrong>=d.lines.length||!FIND_REASON[d.id]||REASON_DISTRACTORS[d.id]?.length!==3||new Set([FIND_REASON[d.id],...REASON_DISTRACTORS[d.id]]).size!==4)throw Error('Invalid error: '+d.id);const arr=[d.fix,d.lines[d.wrong],...(FIX_DISTRACTORS[d.id]||[])];if(arr.length!==4||new Set(arr).size!==4)throw Error('Invalid repair choices: '+d.id)}}}
 $('homeBtn').addEventListener('click',showHome);$('buildTab').addEventListener('click',()=>advance('build',state.level,0,1));$('findTab').addEventListener('click',()=>advance('find',state.level,0,1));$('basicTab').addEventListener('click',()=>advance(state.mode,'basic',0,1));$('advancedTab').addEventListener('click',()=>advance(state.mode,'advanced',0,1));$('recordBtn').addEventListener('click',openRecords);
