@@ -726,7 +726,7 @@ function markBuild(){if(randomProblem)return;const d=cur(),record=progress.build
 function markFind(){const d=cur();progress.find[state.level][d.id]={date:new Date().toISOString(),misses:state.wrong};state.practice=false;save();render()}
 function advance(mode=state.mode,level=state.level,index=state.index,phase=state.phase){randomProblem=null;Object.assign(state,{mode,level,index,phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,choiceSeed:newChoiceSeed(),practice:false});render()}
 function redo(){if(randomProblem){beginRandom(randomProblem);return}startAt(state.mode,state.level,state.index,state.phase)}
-function gotoQ(i){const list=dataset();advance(state.mode,state.level,(i+list.length)%list.length,1)}
+function gotoQ(i){const list=dataset();startAt(state.mode,state.level,(i+list.length)%list.length,state.mode==='build'?state.phase:1)}
 function nextQ(){if(randomProblem){startRandom(state.level);return}gotoQ(state.index+1)}
 function shuffleWithSeed(arr,seed){
  const out=[...arr];let x=seed>>>0;
@@ -778,6 +778,11 @@ const list=make('div','choices');balancedChoices([{txt:s.correct,correct:true},.
 function blankSpec(s){
  const original=[s.correct,...s.wrong];
  if(s.blank)return s.blank;
+ // When justifying a multiple, test the definition itself, not whether a narrower set also happens to apply.
+ const reason=s.correct.match(/^(.*?)は整数(だから、?.*?倍数.*)$/);
+ if(reason)return {pre:reason[1]+'は',post:reason[2],options:['整数','正の整数','負の整数','偶数'],instruction:'倍数の定義で必要となる数の範囲を選びなさい。'};
+ const domain=s.correct.match(/^((?:m、n|n) を)整数(とすると、.*)$/);
+ if(domain)return {pre:domain[1],post:domain[2],options:['整数','正の整数','負の整数','偶数'],instruction:'すべての場合を表せるように、文字の範囲を選びなさい。'};
  let prefix=0,suffix=0;
  const shortest=Math.min(...original.map(x=>x.length));
  while(prefix<shortest&&original.every(x=>x[prefix]===original[0][prefix]))prefix++;
@@ -795,7 +800,7 @@ function renderBlank(host,d){
  const s=d.steps[state.step],q=blankSpec(s);
  if(!q)return renderGuided(host,d);
  const meta=make('div','step-meta');meta.append(make('span','step-label','STEP '+(state.step+1)+' / '+d.steps.length),make('span','small muted','誤答 '+state.wrong+'回'));host.append(meta);
- host.append(make('h3','prompt',s.label+'：空欄を補いなさい。'));
+ host.append(make('h3','prompt',q.instruction||s.label+'：空欄を補いなさい。'));
  const frame=make('div','blank-frame');frame.append(makeMath('span','',q.pre),make('span','blank-slot','？'),makeMath('span','',q.post));host.append(frame);
  const list=make('div','choices blank-choices');
  balancedChoices(q.options.map((txt,i)=>({txt,correct:i===0})),state.step,state.step*9).forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render()}else{state.wrong++;setFeedback('もう一度確認しましょう。'+s.why,'bad')}})));
