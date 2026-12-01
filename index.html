@@ -196,7 +196,20 @@ body{
 .ml-kids-title{border:0!important;background:transparent!important;box-shadow:none!important;color:inherit;padding:4px!important;line-height:1.2;font-size:14px;font-weight:800;letter-spacing:0}
 .ml-portal-link .ml-brand-inline{margin-right:0}
 @media(max-width:600px){.ml-portal-link{min-width:44px;min-height:40px}.ml-kids-title{font-size:12px}.ml-title-group{gap:4px}.ml-kids-nav{flex-wrap:wrap;gap:4px}}
-</style></head><body><div id="app" class="home-mode">
+</style>
+<style id="ml-header-balance-v1">
+/* App-specific header balance, without altering learning or navigation logic. */
+header.top .identity{gap:12px;min-width:0}
+header.top .ml-portal-link{min-width:50px;min-height:36px}
+header.top .ml-brand-symbol{width:48px;height:30px;object-fit:contain}
+header.top .identity>.logo{width:34px;height:34px;font-size:19px;border-radius:10px}
+header.top .identity h1{line-height:1.18}
+header.top .tagline{line-height:1.35;margin-top:3px}
+header.top .top-aux{flex-shrink:0}
+@media(max-height:790px) and (min-width:801px){header.top .ml-brand-symbol{width:42px;height:26px}header.top .identity>.logo{width:30px;height:30px}}
+@media(max-width:600px){header.top .identity{gap:7px}header.top .ml-portal-link{min-width:36px;min-height:32px}header.top .ml-brand-symbol{width:34px;height:22px}header.top .identity>.logo{display:none}header.top .identity h1{font-size:18px}}
+</style>
+</head><body><div id="app" class="home-mode">
 <header class="top"><div class="top-inner"><div class="identity"><a class="ml-portal-link" href="https://manaty-bit.github.io/math-app-portal/" target="_blank" rel="noopener noreferrer" aria-label="MANATY LAB ポータルサイトを別タブで開く / Open MANATY LAB portal in a new tab" title="MANATY LAB ポータルサイト（別タブ）"><img class="ml-brand-symbol" src="./assets/brand/v0.9/manaty-symbol.svg" width="36" height="23" alt="MANATY LAB" title="MANATY LAB" decoding="async"></a><div class="logo" aria-hidden="true">✦</div><div><h1 role="button" tabindex="0" data-ml-app-home aria-label="アプリのホーム画面へ / App home" title="アプリのホーム画面へ">証明ビルダー <span class="mini-en">PROOF QUEST</span></h1><p class="tagline">ひらめきをつなげて、証明を完成させよう！</p></div></div><div class="top-aux"><span class="vtag">⌨ 数字キー 1〜4 でも回答OK</span><button class="topbtn" id="homeBtn">⌂ ホーム</button><button class="topbtn" id="recordBtn">🏅 学習記録</button></div></div></header>
 <section id="homeScreen" class="home-screen" aria-label="証明ビルダー ホーム画面"></section>
 <div class="controls"><div class="controls-inner"><div class="sets"><div class="seg" role="group" aria-label="モード"><button id="buildTab" aria-pressed="true">🧩 証明をつくる</button><button id="findTab" aria-pressed="false">🔍 間違いを見抜く</button></div><div class="seg level" role="group" aria-label="難易度"><button id="basicTab">🌱 基礎</button><button id="advancedTab">🚀 発展</button></div></div><span class="smallstats" id="stats"></span></div></div>
