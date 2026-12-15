@@ -208,6 +208,10 @@ header.top .tagline{line-height:1.35;margin-top:3px}
 header.top .top-aux{flex-shrink:0}
 @media(max-height:790px) and (min-width:801px){header.top .ml-brand-symbol{width:42px;height:26px}header.top .identity>.logo{width:30px;height:30px}}
 @media(max-width:600px){header.top .identity{gap:7px}header.top .ml-portal-link{min-width:36px;min-height:32px}header.top .ml-brand-symbol{width:34px;height:22px}header.top .identity>.logo{display:none}header.top .identity h1{font-size:18px}}
+
+@media(max-width:360px){
+ .seg.level{max-width:100%;flex-wrap:wrap}
+}
 </style>
 </head><body><div id="app" class="home-mode">
 <header class="top"><div class="top-inner"><div class="identity"><a class="ml-portal-link" href="https://manaty-bit.github.io/math-app-portal/" target="_blank" rel="noopener noreferrer" aria-label="MANATY LAB ポータルサイトを別タブで開く / Open MANATY LAB portal in a new tab" title="MANATY LAB ポータルサイト（別タブ）"><img class="ml-brand-symbol" src="./assets/brand/v0.9/manaty-symbol.svg" width="36" height="23" alt="MANATY LAB" title="MANATY LAB" decoding="async"></a><div class="logo" aria-hidden="true">✦</div><div><h1 role="button" tabindex="0" data-ml-app-home aria-label="アプリのホーム画面へ / App home" title="アプリのホーム画面へ">証明ビルダー <span class="mini-en">PROOF QUEST</span></h1><p class="tagline">ひらめきをつなげて、証明を完成させよう！</p></div></div><div class="top-aux"><span class="vtag">⌨ 数字キー 1〜4 でも回答OK</span><button class="topbtn" id="homeBtn">⌂ ホーム</button><button class="topbtn" id="recordBtn">🏅 学習記録</button></div></div></header>
@@ -215,6 +219,76 @@ header.top .top-aux{flex-shrink:0}
 <div class="controls"><div class="controls-inner"><div class="sets"><div class="seg" role="group" aria-label="モード"><button id="buildTab" aria-pressed="true">🧩 証明をつくる</button><button id="findTab" aria-pressed="false">🔍 間違いを見抜く</button></div><div class="seg level" role="group" aria-label="難易度"><button id="basicTab">🌱 基礎</button><button id="advancedTab">🚀 発展</button></div></div><span class="smallstats" id="stats"></span></div></div>
 <main class="container"><nav id="stagebar" class="stagebar" aria-label="証明の練習段階"></nav><div class="workspace"><section class="card problem-card"><div class="card-body" id="problem"><div class="preview-warning"><strong>⚠ この画面では問題を読み込めていません</strong><p>HTMLのプレビュー機能では、ゲームに必要なJavaScriptが実行されないことがあります。アプリ本体は通常のブラウザで利用してください。</p><a href="https://manaty-bit.github.io/shoumei-builder/" target="_blank" rel="noopener noreferrer">Safari・Chromeでアプリを開く</a><p class="preview-note">公開ページが開かない場合は、GitHubの <a href="https://github.com/manaty-bit/shoumei-builder/settings/pages" target="_blank" rel="noopener noreferrer">Settings → Pages</a> で main / (root) を公開する設定が必要です。</p></div></div></section><section class="card quest-card"><div class="work-head"><div><h2 id="workTitle">ブラウザで起動してください</h2><p id="workDesc">選択肢を表示するため、JavaScriptの実行が必要です。</p></div><span class="count" id="workCount"></span></div><div class="quest-meter" aria-hidden="true"><span id="questMeterBar"></span></div><div class="work-body" id="work"><p class="preview-note">正常に起動すると、ここに4択問題と証明ノートが表示されます。ChatGPT内のプレビューで空白になる場合は、上の案内に従って通常のブラウザから開いてください。</p></div></section></div></main><footer class="footer">文字の置き方・式変形・証明の順序を、すべてボタンで学べます。記録はこの端末内に保存されます。</footer>
 </div><div id="modalRoot"></div>
+<script id="practice-v1">
+'use strict';
+// Opt-in v1 proposal. Pure state transitions, no storage/network/timer side effects.
+function createSession() {
+  const questions = new Map();
+  let active = null, closed = false, combo = 0, best = 0, elapsedMs = 0;
+  function current(id) {
+    if (closed || id !== active) return null;
+    return questions.get(id);
+  }
+  function begin(id, stage = null) {
+    if (closed) throw new Error('session ended');
+    if (typeof id !== 'string' || !id || questions.has(id)) throw new Error('new question ID required');
+    if (active && !questions.get(active).terminal) questions.get(active).terminal = 'unfinished';
+    questions.set(id, {stage, attempts:0, hint:false, reveal:false, wrong:false, mistakes:0, correct:false, terminal:null});
+    active = id;
+  }
+  function hint(id) { const q=current(id); if(q && !q.terminal) q.hint=true; }
+  function reveal(id) { const q=current(id); if(q && !q.terminal) {q.reveal=true;q.terminal='revealed';} }
+  function answer(id, correct) {
+    if(typeof correct !== 'boolean') throw new TypeError('valid Boolean answer required');
+    const q=current(id); if(!q || q.terminal) return false;
+    q.attempts++;
+    if(!correct) {q.wrong=true;q.mistakes++;combo=0;return true;}
+    q.correct=true;q.terminal='correct';
+    if(!q.hint && !q.wrong) {combo++;best=Math.max(best,combo);}
+    return true;
+  }
+  function skip(id) {const q=current(id);if(q && !q.terminal)q.terminal='skipped';}
+  function addVisibleTime(ms) {
+    if(!Number.isFinite(ms)||ms<0)throw new RangeError('nonnegative elapsed time required');
+    if(!closed && active)elapsedMs+=ms;
+  }
+  function end() {if(!closed){if(active&&!questions.get(active).terminal)questions.get(active).terminal='unfinished';closed=true;}return snapshot();}
+  function snapshot() {
+    const rows=[...questions].map(([id,q])=>({id,...q}));
+    const attempted=rows.filter(q=>q.attempts || q.reveal || q.terminal==='skipped');
+    const self=rows.filter(q=>q.correct&&!q.hint&&!q.wrong).length;
+    const assisted=rows.filter(q=>q.correct&&q.hint&&!q.wrong).length;
+    const retry=rows.filter(q=>q.correct&&q.wrong).length;
+    return {rulesVersion:1,closed,problems:attempted.length,selfCorrect:self,hintCorrect:assisted,retryCorrect:retry,
+      incorrect:rows.filter(q=>q.wrong).length, wrongAttempts:rows.reduce((sum,q)=>sum+q.mistakes,0),answersViewed:rows.filter(q=>q.reveal).length,
+      hintsUsed:rows.filter(q=>q.hint).length,skipped:rows.filter(q=>q.terminal==='skipped').length,
+      unfinished:rows.filter(q=>q.terminal==='unfinished').length,
+      rate:attempted.length?(self+assisted+retry)/attempted.length:null,
+      selfRate:attempted.length?self/attempted.length:null,combo,bestCombo:best,elapsedMs,questions:rows};
+  }
+  return Object.freeze({begin,hint,reveal,answer,skip,addVisibleTime,end,snapshot});
+}
+// The caller decides visibility and pause policy; only the monotonic clock measures duration.
+function createVisibleTimer(now, addTime, initiallyRunning) {
+  let previous = now();
+  let running = initiallyRunning;
+  function checkpoint() {
+    const current = now();
+    if (running) addTime(Math.max(0, current - previous));
+    previous = current;
+  }
+  return Object.freeze({
+    checkpoint,
+    setRunning(value) {
+      checkpoint();
+      running = Boolean(value);
+    }
+  });
+}
+const practiceSession = Object.freeze({createSession, createVisibleTimer});
+if (typeof module === 'object' && module.exports) module.exports = practiceSession;
+else globalThis.ManatyPracticeV1 = practiceSession;
+</script>
 <script>
 const S=(label,correct,wrong,why)=>({label,correct,wrong,why});
 const P=(id,title,statement,steps,focus)=>({id,title,statement,steps,focus});
@@ -586,6 +660,34 @@ let progress=load();function save(){try{localStorage.setItem(STORE,JSON.stringif
 const state={mode:'build',level:'basic',phase:1,index:0,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:0,practice:false};
 const SESSION_STORE='shoumei-builder-v6-last-stage';
 let isPlaying=false;
+let practice=null, practiceQuestion=null, practiceScope=null, practiceSequence=0;
+function beginPractice(){
+ const scope=state.phase===2?null:state.mode+':'+state.level;
+ if(scope!==practiceScope){
+  practice?.end();
+  practiceScope=scope;
+  practice=scope?globalThis.ManatyPracticeV1.createSession():null;
+ }
+ practiceQuestion=practice?cur().id+':'+(++practiceSequence):null;
+ if(practice)practice.begin(practiceQuestion,scope);
+}
+function pausePractice(){
+ practice?.end();
+ practice=null;
+ practiceScope=null;
+ practiceQuestion=null;
+}
+function practiceMistake(showsAnswer=false){
+ if(!practice)return;
+ practice.answer(practiceQuestion,false);
+ if(showsAnswer)practice.reveal(practiceQuestion);
+}
+function practiceResult(){
+ if(!practice)return null;
+ const r=practice.snapshot(),pct=n=>n===null?'—':Math.round(n*100)+'%';
+ const total=r.selfCorrect+r.hintCorrect+r.retryCorrect;
+ return make('p','small muted',`今回の演習　最終 ${pct(r.rate)}（${total}/${r.problems}題）／自力 ${pct(r.selfRate)}／コンボ ${r.combo}・最高 ${r.bestCombo}／解答閲覧 ${r.answersViewed}題`);
+}
 const stageChoice={mode:'build',level:'basic',phase:1};
 function saveSession(){
  if(!isPlaying)return;
@@ -618,15 +720,17 @@ function startAt(mode,level,index,phase=1){
  const item=items[index];if(!item)return;
  const alreadyDone=mode==='build'?!!progress.build[level][item.id]?.[phase===2?'order':'guided']:!!progress.find[level][item.id]?.date;
  Object.assign(state,{mode,level,index,phase:mode==='find'?1:phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,practice:alreadyDone});
- $('modalRoot').replaceChildren();enterGame();
+ beginPractice();$('modalRoot').replaceChildren();enterGame();
 }
 function continueGame(){
+ pausePractice();
  const d=resumeTarget();if(!d)return;
  Object.assign(state,{mode:d.mode,level:d.level,index:d.index,phase:d.phase,step:d.step,wrong:d.wrong,hints:d.hints,errorStep:d.errorStep,retry:d.retry,practice:d.practice,feedback:'',tone:'',showList:false,showGuide:false,showHint:false});
  enterGame();
 }
 function showHome(){
  if(isPlaying)saveSession();
+ pausePractice();
  isPlaying=false;$('app').classList.add('home-mode');
  $('modalRoot').replaceChildren();
  renderHome();window.scrollTo(0,0);
@@ -707,9 +811,9 @@ const cur=()=>dataset()[state.index];
 const bk=(id=cur().id,lvl=state.level)=>progress.build[lvl][id]||{};
 const fk=(id=cur().id,lvl=state.level)=>progress.find[lvl][id]||{};
 function completed(){return state.mode==='build'?!!bk()[state.phase===1?'guided':'order']&&!state.practice:!!fk().date&&!state.practice}
-function markBuild(){const d=cur(),record=progress.build[state.level][d.id]||{};record[state.phase===1?'guided':'order']={date:new Date().toISOString(),misses:state.wrong,hints:state.hints};progress.build[state.level][d.id]=record;state.practice=false;save();render()}
-function markFind(){const d=cur();progress.find[state.level][d.id]={date:new Date().toISOString(),misses:state.wrong};state.practice=false;save();render()}
-function advance(mode=state.mode,level=state.level,index=state.index,phase=state.phase){Object.assign(state,{mode,level,index,phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,practice:false});render()}
+function markBuild(){practice?.answer(practiceQuestion,true);const d=cur(),record=progress.build[state.level][d.id]||{};record[state.phase===1?'guided':'order']={date:new Date().toISOString(),misses:state.wrong,hints:state.hints};progress.build[state.level][d.id]=record;state.practice=false;save();render()}
+function markFind(){practice?.answer(practiceQuestion,true);const d=cur();progress.find[state.level][d.id]={date:new Date().toISOString(),misses:state.wrong};state.practice=false;save();render()}
+function advance(mode=state.mode,level=state.level,index=state.index,phase=state.phase){Object.assign(state,{mode,level,index,phase,step:0,wrong:0,hints:0,feedback:'',tone:'',showList:false,showGuide:false,showHint:false,errorStep:'point',retry:state.retry+1,practice:false});beginPractice();render()}
 function redo(){advance();state.practice=true;render()}
 function gotoQ(i){const list=dataset();advance(state.mode,state.level,(i+list.length)%list.length,1)}
 function nextQ(){gotoQ(state.index+1)}
@@ -723,18 +827,23 @@ function stagebar(){const h=$('stagebar');h.replaceChildren();if(state.mode==='f
 function renderProblem(){const d=cur(),host=$('problem');host.replaceChildren();host.append(make('p','sectiontitle',`${state.mode==='build'?'証明をつくる':'間違いを見抜く'} / ${state.level==='basic'?'🌱 基礎':'🚀 発展'} / ${state.index+1}問目`));host.append(makeMath('h2','title',d.title));host.append(makeMath('div','statement',d.statement));const diagram=diagramFor(d.id,false);if(diagram)host.append(diagram);
 const nav=make('div','nav'),group=make('div','nav-group');group.append(btn('← 前の問題','subbtn',()=>gotoQ(state.index-1)),btn('次の問題 →','subbtn',nextQ));nav.append(group,btn('🗂 ステージ選択','subbtn',openStages));host.append(nav);
 if(state.showList){const list=make('div','problem-list');dataset().forEach((x,i)=>{const done=state.mode==='build'?!!progress.build[state.level][x.id]?.guided:!!progress.find[state.level][x.id]?.date;const b=btn((done?'✓ ':'')+String(i+1).padStart(2,'0'),'qnum'+(i===state.index?' active':'')+(done?' complete':''),()=>gotoQ(i));b.title=x.title;list.append(b)});host.append(list)}
-if(state.mode==='build'){const guide=make('div','guide'),details=make('details');details.open=state.showGuide;details.addEventListener('toggle',()=>state.showGuide=details.open);details.append(make('summary','','基本の文字式を確認する'));details.append(make('p','','偶数：2n、奇数：2n＋1（n は整数）。正の奇数：2n－1（n は正の整数）。2けた：10a＋b（a は1～9、b は0～9の整数）。3けた：100a＋10b＋c（a は1～9、b・c は0～9の整数）。数字の入れ替え後に先頭が0になる場合も、数として扱います。'));guide.append(details);host.append(guide)}else host.append(make('div','hint','計算ミスだけでなく、文字の条件や「なぜ整数と言えるか」に着目しよう。最後の修正もボタンで選べます。'));
+if(state.mode==='build'){const guide=make('div','guide'),details=make('details');details.open=state.showGuide;details.addEventListener('toggle',()=>{
+ if(!details.isConnected)return;
+ state.showGuide=details.open;
+ if(details.open)practice?.hint(practiceQuestion);
+ });details.append(make('summary','','基本の文字式を確認する'));details.append(make('p','','偶数：2n、奇数：2n＋1（n は整数）。正の奇数：2n－1（n は正の整数）。2けた：10a＋b（a は1～9、b は0～9の整数）。3けた：100a＋10b＋c（a は1～9、b・c は0～9の整数）。数字の入れ替え後に先頭が0になる場合も、数として扱います。'));guide.append(details);host.append(guide)}else host.append(make('div','hint','計算ミスだけでなく、文字の条件や「なぜ整数と言えるか」に着目しよう。最後の修正もボタンで選べます。'));
 if(!diagram){const info=make('div','buddy-card');info.append(make('span','buddy-face',state.mode==='build'?'🤖':'🕵️'));const note=make('div','buddy-text');note.append(make('b','','ナビからのひとこと'));let msg='';if(state.mode==='build'){msg=state.step===0?'まずは、文字の置き方と条件をチェック！':state.step<3?'式の計算は正しいかな？ つながりを考えよう。':'最後は「整数だから」という理由が大切だよ。'}else{msg=state.errorStep==='point'?'証明を1行ずつ読むと、隠れた誤りが見えてくるよ。':state.errorStep==='reason'?'どこで論理がくずれたか、理由を考えてみよう。':'正しい一文を選んで、証明を復活させよう！'}note.append(make('p','',msg));info.append(note);host.insertBefore(info,nav)}}
 function openNotebook(d,count){const host=$('modalRoot');host.replaceChildren();const cover=make('div','overlay'),dlg=make('div','dialog');dlg.setAttribute('role','dialog');dlg.setAttribute('aria-modal','true');dlg.setAttribute('aria-label','証明ノート');dlg.append(make('h2','','📒 証明ノート'));dlg.append(make('p','','選んで完成させた文を、上から順番に確認しよう。'));const list=make('div','notebook');d.steps.forEach((s,i)=>{const box=make('div','proof-line '+(i<count?'done':'gray'));box.append(make('span','num',i<count?'✓':String(i+1)),makeMath('span','proof-copy',i<count?s.correct:'まだ完成していません'));list.append(box)});dlg.append(list);const row=make('div','dialog-controls');row.append(btn('閉じる','primary',()=>host.replaceChildren()));dlg.append(row);cover.append(dlg);cover.addEventListener('click',e=>{if(e.target===cover)host.replaceChildren()});host.append(cover)}
 function renderProofLines(host,d,count){const wrap=make('div','proof-note');const head=make('div','note-head');head.append(make('span','note-title','📒 いまの証明ノート'),btn('全体を見る ›','notebook-open',()=>openNotebook(d,count)));wrap.append(head);const dots=make('div','proof-dots');d.steps.forEach((s,i)=>dots.append(make('span','proof-dot '+(i<count?'finished':i===count?'current':''),i<count?'✓':String(i+1))));wrap.append(dots);wrap.append(makeMath('div','latest-proof'+(count?'':' placeholder'),count?'✓ '+d.steps[count-1].correct:'ここから証明がスタート！ 正しい文を選んでね。'));host.append(wrap)}
 function doneView(host,isBuild){const d=cur(),x=make('div','success');x.append(make('div','star','🌟'),make('h3','',isBuild?'MISSION CLEAR!':'修復ミッション成功！'),make('p','',isBuild?'文字の表し方、式の変形、整数である理由、結論を順に確認しました。':'誤りの場所・理由・修正方法まで正しく選べました。'));host.append(x);
+const result=practiceResult();if(result)host.append(result);
 const row=make('div','actionrow');row.append(btn('もう一度挑戦','subbtn',redo));if(isBuild&&state.phase===1)row.append(btn('順番チャレンジへ →','primary good',()=>advance(state.mode,state.level,state.index,2)));else row.append(btn('次の問題へ →','primary good',nextQ));host.append(row);if(isBuild&&state.phase===1)host.append(make('p','emptyhint','順番チャレンジは任意です。ここで次の問題に進んでもOK。'));}
 function renderWork(){const host=$('work');host.replaceChildren();if(state.mode==='find')return renderFind(host);const d=cur();$('workTitle').textContent=PHASES[state.phase-1].label;$('workDesc').textContent=PHASES[state.phase-1].sub;$('workCount').textContent=`${state.step}/${d.steps.length}行`;
 if(completed())return doneView(host,true);
 if(state.step>=d.steps.length){markBuild();return}
 if(state.phase===1)renderGuided(host,d);else renderOrder(host,d)}
 function renderGuided(host,d){const s=d.steps[state.step];const meta=make('div','step-meta');meta.append(make('span','step-label',`STEP ${state.step+1} / ${d.steps.length}`),make('span','small muted',`ミス ${state.wrong}回`));host.append(meta);host.append(make('h3','prompt',s.label));
-const list=make('div','choices');ordered([{txt:s.correct,correct:true},...s.wrong.map(txt=>({txt,correct:false}))],state.step*9).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;setFeedback(state.wrong%3===2?'ヒント：'+s.why:'もう一度。文字の範囲、式の計算、主張との対応を見直そう。','bad')}}))});host.append(list);host.append(feedback('正しい文章を選ぶと、証明ノートに追加されます。'));renderProofLines(host,d,state.step)}
+const list=make('div','choices');ordered([{txt:s.correct,correct:true},...s.wrong.map(txt=>({txt,correct:false}))],state.step*9).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.step++;state.feedback='正解！ '+s.why;state.tone='good';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;practiceMistake(state.wrong%3===2);setFeedback(state.wrong%3===2?'ヒント：'+s.why:'もう一度。文字の範囲、式の計算、主張との対応を見直そう。','bad')}}))});host.append(list);host.append(feedback('正しい文章を選ぶと、証明ノートに追加されます。'));renderProofLines(host,d,state.step)}
 function renderOrder(host,d){host.append(make('h3','prompt','次に書くべき一文を選ぼう！'));host.append(make('p','small muted','基本となる証明の順序を選ぼう。別の順序でも正しく書ける場合はあります。'));const remaining=d.steps.map((s,i)=>({txt:s.correct,idx:i})).filter(x=>x.idx>=state.step);const list=make('div','choices');ordered(remaining,state.step*31+4).forEach((o,i)=>{list.append(choiceButton(o.txt,i,()=>{if(o.idx===state.step){state.feedback=`正解！ ${d.steps[state.step].why}`;state.tone='good';state.step++;renderWork()}else{state.wrong++;setFeedback(state.wrong%3===2?`ヒント：次は「${d.steps[state.step].label}」の内容です。`:'証明はまだその段階ではありません。前の行とのつながりを考えよう。','bad')}}))});host.append(list);host.append(feedback('証明の流れを考えて、次の一文を選んでください。'));renderProofLines(host,d,state.step)}
 const FIX_DISTRACTORS={
 e01:['m、n を整数とすると、2つの奇数は 2m、2n と表せる。','m、n を整数とすると、2つの奇数は m＋1、n＋1 と表せる。'],
@@ -770,9 +879,9 @@ function renderFind(host){const d=cur();
  $('workDesc').textContent='① 誤りを探す → ② 理由を選ぶ → ③ 正しく直す';
  $('workCount').textContent=`${state.index+1}/${dataset().length}問`;
 if(completed())return doneView(host,false);
-if(state.errorStep==='point'){host.append(make('h3','prompt','間違っている1行を選ぼう。'));const lines=make('div');d.lines.forEach((line,i)=>{const b=btn('','proof-line clickable',()=>{if(i===d.wrong){state.errorStep='reason';state.feedback='';state.tone='';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;setFeedback('この行は誤りではありません。文字の条件と前後の式を読み直そう。','bad')}});b.append(make('span','num',String(i+1)),makeMath('span','proof-copy',line),make('span','meta','⌕'));lines.append(b)});host.append(lines);host.append(feedback('証明のなかに数学的に正しくない行が1か所あります。'));return}
-if(state.errorStep==='reason'){host.append(findSuccessNotice('reason',d.wrong+1));host.append(make('h3','prompt','なぜ、この行が間違っている？'));const excerpt=make('div','proof-line revealed');excerpt.append(makeMath('span','proof-copy',`見つけた誤り（${d.wrong+1}行目）　${d.lines[d.wrong]}`));host.append(excerpt);const options=ordered([{txt:FIND_REASON[d.id],correct:true},...ordered(FIND_DISTRACTORS,99).slice(0,3).map(txt=>({txt,correct:false}))],133);const list=make('div','choices');options.forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.errorStep='repair';state.feedback='';state.tone='';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;setFeedback('ちがいます。計算・表し方・整数の条件のどれが問題かを考えよう。','bad')}})));host.append(list);host.append(feedback('誤りの理由を1つ選んでください。'));return}
-host.append(findSuccessNotice('repair',d.wrong+1));host.append(make('h3','prompt','正しい1行に直そう！'));const excerpt=make('div','proof-line revealed');excerpt.append(makeMath('span','proof-copy',`修正する行（${d.wrong+1}行目）　${d.lines[d.wrong]}`));host.append(excerpt);const choices=ordered([{txt:d.fix,correct:true},{txt:d.lines[d.wrong],correct:false},...FIX_DISTRACTORS[d.id].map(txt=>({txt,correct:false}))],191);const list=make('div','choices');choices.forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){markFind()}else{state.wrong++;setFeedback(state.wrong%3===2?'考え方：'+d.reason:'その直し方では、まだ数学的に正しくありません。','bad')}})));host.append(list);host.append(feedback('修正後の文を選んでください。'));host.append(make('p','small muted','入力は必要ありません。修復できると次の問題に進めます。'))}
+if(state.errorStep==='point'){host.append(make('h3','prompt','間違っている1行を選ぼう。'));const lines=make('div');d.lines.forEach((line,i)=>{const b=btn('','proof-line clickable',()=>{if(i===d.wrong){state.errorStep='reason';state.feedback='';state.tone='';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;practiceMistake();setFeedback('この行は誤りではありません。文字の条件と前後の式を読み直そう。','bad')}});b.append(make('span','num',String(i+1)),makeMath('span','proof-copy',line),make('span','meta','⌕'));lines.append(b)});host.append(lines);host.append(feedback('証明のなかに数学的に正しくない行が1か所あります。'));return}
+if(state.errorStep==='reason'){host.append(findSuccessNotice('reason',d.wrong+1));host.append(make('h3','prompt','なぜ、この行が間違っている？'));const excerpt=make('div','proof-line revealed');excerpt.append(makeMath('span','proof-copy',`見つけた誤り（${d.wrong+1}行目）　${d.lines[d.wrong]}`));host.append(excerpt);const options=ordered([{txt:FIND_REASON[d.id],correct:true},...ordered(FIND_DISTRACTORS,99).slice(0,3).map(txt=>({txt,correct:false}))],133);const list=make('div','choices');options.forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){state.errorStep='repair';state.feedback='';state.tone='';render();if(window.innerWidth<=600)document.querySelector('.quest-card')?.scrollIntoView({block:'start',behavior:'smooth'})}else{state.wrong++;practiceMistake();setFeedback('ちがいます。計算・表し方・整数の条件のどれが問題かを考えよう。','bad')}})));host.append(list);host.append(feedback('誤りの理由を1つ選んでください。'));return}
+host.append(findSuccessNotice('repair',d.wrong+1));host.append(make('h3','prompt','正しい1行に直そう！'));const excerpt=make('div','proof-line revealed');excerpt.append(makeMath('span','proof-copy',`修正する行（${d.wrong+1}行目）　${d.lines[d.wrong]}`));host.append(excerpt);const choices=ordered([{txt:d.fix,correct:true},{txt:d.lines[d.wrong],correct:false},...FIX_DISTRACTORS[d.id].map(txt=>({txt,correct:false}))],191);const list=make('div','choices');choices.forEach((o,i)=>list.append(choiceButton(o.txt,i,()=>{if(o.correct){markFind()}else{state.wrong++;practiceMistake(state.wrong%3===2);setFeedback(state.wrong%3===2?'考え方：'+d.reason:'その直し方では、まだ数学的に正しくありません。','bad')}})));host.append(list);host.append(feedback('修正後の文を選んでください。'));host.append(make('p','small muted','入力は必要ありません。修復できると次の問題に進めます。'))}
 
 function diagramFor(id,isTransfer){if(!id.startsWith('a')||Number(id.slice(1))<9)return null;const wrap=make('div');wrap.append(make('p','chart-title','図の規則を読もう'));const chart=make('div','pattern');let note='';const mkTable=(rows,cols,value,highlight,headers)=>{const table=document.createElement('table');const body=document.createElement('tbody');if(headers){const tr=document.createElement('tr');tr.append(make('th','',''));for(let c=0;c<cols;c++)tr.append(make('th','',String(2*c+1)));body.append(tr)}for(let r=0;r<rows;r++){const tr=document.createElement('tr');if(headers)tr.append(make('th','',String(2*(r+1))));for(let c=0;c<cols;c++){let v=value(r,c);const td=make('td',highlight(r,c)?'hit':(v==null?'dim':''),v==null?'':String(v));tr.append(td)}body.append(tr)}table.append(body);return table};
  if(id==='a09'){chart.append(mkTable(4,6,(r,c)=>2*(6*r+c)+1,(r,c)=>(r===1||r===2)&&(c===1||c===2)));note='横に2、縦に12増える。色の4マスは例。'}
