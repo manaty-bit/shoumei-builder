@@ -23,3 +23,9 @@
 
 ## GitHub Pages
 Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save で公開できます。
+
+### Phase 5-A-8 候補・再開
+
+誘導の証明組立は完成で1題、誤り修復は位置・理由・修復の3工程を合わせて1題。レベルと課題種別で結果を分ける。基本の文字式は参照支援、誤答後に出す直接の根拠や答えは解答閲覧として扱う。基本順チャレンジと保存データからの途中再開は従来の記録を使用する。選択式の到達であり、白紙証明の評価は別。
+
+`node tests/builder-practice.mjs` で4画面の組立・誤り修復・旧履歴を検証する。既存のKaTeX CDNを遮断した場合の代替表示を検証する。実機・読み上げ、CDNを利用したブラウザでの数式組版は別確認。Practice V1の埋め込みはポータルの正本と同じSHA-256 `a2d6d990383b662b623b78659b27bdd9dd6b29b3469dd4e507ae3cb3820106db`。
